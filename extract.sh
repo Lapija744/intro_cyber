@@ -1,28 +1,31 @@
-#!/usr/bin/env bash
-set -euo pipefail
+#!/bin/bash
 
-archive="$1"
-hash_file="$2"
+# Read input arguments
+ARCHIVE="$1"
+HASH_FILE="$2"
 
-# Extract based on extension and set target file for hash check
-echo "Extracting $archive..."
-case "$archive" in
-    *.gz)  gunzip -k -f "$archive"; target="${archive%.gz}" ;;
-    *.xz)  unxz -k -f "$archive";   target="${archive%.xz}" ;;
-    *.bz2) bunzip2 -k -f "$archive"; target="${archive%.bz2}" ;;
-    *.zip) unzip -q -o "$archive";   target="${archive%.zip}" ;;
-    *.tar) tar -xf "$archive";       target="${archive%.tar}" ;;
-    *)     echo "Unsupported archive: $archive" >&2; exit 1 ;;
+echo "Checking '$ARCHIVE' and '$HASH_FILE'..."
+[ -f "$ARCHIVE" ] && [ -f "$HASH_FILE" ] || { echo "Error: Missing file." >&2; exit 1; }
+
+# Extract based on file extension and track the output filename
+echo "Extracting '$ARCHIVE'..."
+case "$ARCHIVE" in
+    *.gz)   gzip -dk -f "$ARCHIVE"; FILE="${ARCHIVE%.gz}" ;;
+    *.xz)   xz -dk -f "$ARCHIVE";   FILE="${ARCHIVE%.xz}" ;;
+    *.bz2)  bzip2 -dk -f "$ARCHIVE"; FILE="${ARCHIVE%.bz2}" ;;
+    *.zip)  unzip -qo "$ARCHIVE";    FILE="${ARCHIVE%.zip}" ;;
+    *.tar)  tar -xf "$ARCHIVE";      FILE=$(tar -tf "$ARCHIVE" | head -n 1) ;;
+    *)      echo "Error: Unsupported archive." >&2; exit 1 ;;
 esac
 
-# Compare computed MD5 hash against the hash file
-echo "Verifying MD5 hash against $hash_file..."
-expected=$(awk '{print $1}' "$hash_file")
-actual=$(md5sum "$target" | awk '{print $1}')
+# Compute actual MD5 and compare with expected hash
+echo "Verifying MD5 hash of '$FILE'..."
+ACTUAL=$(md5sum "$FILE" | awk '{print $1}')
+EXPECTED=$(awk '{print $1}' "$HASH_FILE")
 
-if [ "$actual" = "$expected" ]; then
-    echo "MD5 match: $actual"
+if [ "$ACTUAL" = "$EXPECTED" ]; then
+    echo "MD5 match: integrity verified."
 else
-    echo "MD5 mismatch (expected $expected, got $actual)" >&2
+    echo "MD5 mismatch: file may be corrupted." >&2
     exit 1
 fi
